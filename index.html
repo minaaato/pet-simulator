@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>宠物模拟器 🐾</title>
+<style>
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, 'PingFang SC', 'Helvetica Neue', sans-serif; }
+body {
+  display: flex; justify-content: center; align-items: center;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+  min-height: 100vh;
+}
+
+/* ===== Phone Shell ===== */
+.phone-shell {
+  width: 375px; height: 700px;
+  background: #f0f2f5; border-radius: 40px;
+  box-shadow: 0 0 0 3px #333, 0 0 0 6px #555, 0 20px 60px rgba(0,0,0,0.5), inset 0 0 20px rgba(0,0,0,0.1);
+  position: relative; overflow: hidden;
+}
+.phone-notch {
+  width: 150px; height: 28px; background: #1a1a2e;
+  border-radius: 0 0 18px 18px; position: absolute;
+  top: 0; left: 50%; transform: translateX(-50%);
+  z-index: 100;
+}
+.phone-screen {
+  width: 100%; height: 100%; border-radius: 40px;
+  overflow: hidden; position: relative;
+  display: flex; flex-direction: column;
+  background: linear-gradient(180deg, #e8f0fe 0%, #f5f7fa 100%);
+}
+
+/* ===== Status Bar ===== */
+.status-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 24px 4px; font-size: 12px; color: #333;
+  background: rgba(255,255,255,0.5);
+}
+.status-bar .time { font-weight: 600; }
+.status-bar .battery { display: flex; align-items: center; gap: 4px; }
+.battery-icon { width: 22px; height: 12px; border: 1.5px solid #333; border-radius: 2px; position: relative; }
+.battery-icon::after { content: ''; width: 3px; height: 6px; background: #333; position: absolute; right: -4px; top: 50%; transform: translateY(-50%); border-radius: 0 1px 1px 0; }
+.battery-fill { height: 100%; width: 70%; background: #4cd964; border-radius: 1px; }
+
+/* ===== Pet Display Area ===== */
+.pet-area {
+  flex: 1; display: flex; justify-content: center; align-items: center;
+  position: relative; overflow: hidden;
+  min-height: 260px;
+}
+.pet-container {
+  position: relative; display: flex; justify-content: center; align-items: center;
+  width: 200px; height: 200px;
+}
+.pet-svg-wrap {
+  width: 160px; height: 160px;
+  transition: all 0.3s ease;
+  animation: idle 3s ease-in-out infinite;
+}
+.pet-svg-wrap.stage-baby { transform: scale(0.7); }
+.pet-svg-wrap.stage-teen { transform: scale(0.85); }
+.pet-svg-wrap.stage-adult { transform: scale(1.0); }
+
+/* Idle animation */
+@keyframes idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.stage-baby.idle { animation: idle-baby 3s ease-in-out infinite; }
+.stage-teen.idle { animation: idle-teen 3s ease-in-out infinite; }
+@keyframes idle-baby { 0%,100%{ transform: scale(0.7) translateY(0); } 50%{ transform: scale(0.7) translateY(-6px); } }
+@keyframes idle-teen { 0%,100%{ transform: scale(0.85) translateY(0); } 50%{ transform: scale(0.85) translateY(-7px); } }
+
+/* Eating animation */
+.pet-svg-wrap.eating { animation: eating 0.4s ease-in-out 3; }
+@keyframes eating { 0%,100%{ transform: rotate(0); } 25%{ transform: rotate(-5deg); } 75%{ transform: rotate(5deg); } }
+
+/* Playing animation */
+.pet-svg-wrap.playing { animation: playing 0.5s ease-in-out 4; }
+@keyframes playing { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-25px); } }
+
+/* Bathing animation */
+.pet-svg-wrap.bathing { animation: bathing 0.6s ease-in-out 3; }
+@keyframes bathing { 0%,100%{ transform: rotate(0); } 25%{ transform: rotate(-8deg); } 75%{ transform: rotate(8deg); } }
+
+/* Happy animation */
+.pet-svg-wrap.happy { animation: happy 0.3s ease-in-out 6; }
+@keyframes happy { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-12px); } }
+
+/* Sad state */
+.pet-svg-wrap.sad { filter: saturate(0.3) brightness(0.8); }
+.pet-svg-wrap.sad .pet-body { animation: sad-body 2s ease-in-out infinite; }
+@keyframes sad-body { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(3px); } }
+
+/* Evolving animation */
+.pet-svg-wrap.evolving { animation: evolve 1s ease-in-out; }
+@keyframes evolve {
+  0% { filter: brightness(1); transform: scale(1); }
+  50% { filter: brightness(3); transform: scale(1.15); }
+  100% { filter: brightness(1); transform: scale(1); }
+}
+
+/* Blink */
+.pet-eye { animation: blink 4s ease-in-out infinite; }
+@keyframes blink { 0%,45%,55%,100%{ transform: scaleY(1); } 50%{ transform: scaleY(0.1); } }
+
+/* Tail wag */
+.pet-tail { transform-origin: left center; animation: tail-wag 1.5s ease-in-out infinite; }
+@keyframes tail-wag { 0%,100%{ transform: rotate(-10deg); } 50%{ transform: rotate(10deg); } }
+
+/* Wing flap (chick) */
+.pet-wing { transform-origin: center; animation: flap 2s ease-in-out infinite; }
+@keyframes flap { 0%,100%{ transform: rotate(0deg); } 50%{ transform: rotate(-15deg); } }
+
+/* ===== Name + Exp Bar ===== */
+.name-bar {
+  text-align: center; padding: 4px 20px 8px;
+}
+.pet-name {
+  font-size: 18px; font-weight: 700; color: #333;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.pet-stage-badge {
+  font-size: 11px; background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white; padding: 1px 8px; border-radius: 10px; font-weight: 500;
+}
+.exp-bar-wrap {
+  margin-top: 6px; height: 8px; background: #e0e0e0;
+  border-radius: 4px; overflow: hidden;
+}
+.exp-bar-fill {
+  height: 100%; width: 0%; border-radius: 4px;
+  background: linear-gradient(90deg, #f093fb, #f5576c);
+  transition: width 0.5s ease;
+}
+.exp-text { font-size: 10px; color: #999; margin-top: 2px; }
+
+/* ===== Status Panel ===== */
+.status-panel {
+  padding: 10px 20px; background: white;
+  margin: 0 16px; border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+}
+.stat-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 8px;
+}
+.stat-row:last-child { margin-bottom: 0; }
+.stat-icon { font-size: 18px; width: 24px; text-align: center; }
+.stat-label { font-size: 13px; color: #666; width: 48px; }
+.stat-bar-bg {
+  flex: 1; height: 12px; background: #eee; border-radius: 6px; overflow: hidden;
+}
+.stat-bar-fill {
+  height: 100%; border-radius: 6px; transition: width 0.5s ease, background 0.3s ease;
+}
+.stat-bar-fill.high { background: linear-gradient(90deg, #43e97b, #38f9d7); }
+.stat-bar-fill.mid { background: linear-gradient(90deg, #fbc531, #fdcb6e); }
+.stat-bar-fill.low { background: linear-gradient(90deg, #ff6b6b, #feca57); animation: low-pulse 1s ease-in-out infinite; }
+@keyframes low-pulse { 0%,100%{ opacity: 1; } 50%{ opacity: 0.6; } }
+.stat-value { font-size: 12px; color: #999; width: 32px; text-align: right; }
+
+/* ===== Button Area ===== */
+.btn-area {
+  display: flex; justify-content: center; gap: 12px;
+  padding: 16px 16px 20px; flex-wrap: wrap;
+}
+.action-btn {
+  width: 60px; height: 60px; border-radius: 50%;
+  border: none; cursor: pointer; display: flex;
+  flex-direction: column; align-items: center; justify-content: center;
+  font-size: 11px; color: #555; gap: 2px;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.12);
+  transition: transform 0.15s, box-shadow 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.action-btn:active { transform: scale(0.9); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+.action-btn .btn-icon { font-size: 22px; }
+.action-btn.feed-btn { background: linear-gradient(135deg, #ffecd2, #fcb69f); }
+.action-btn.play-btn { background: linear-gradient(135deg, #ff9a9e, #fecfef); }
+.action-btn.bath-btn { background: linear-gradient(135deg, #a1c4fd, #c2e9fb); }
+.action-btn.chat-btn { background: linear-gradient(135deg, #d4fc79, #96e6a1); }
+.action-btn.settings-btn { background: linear-gradient(135deg, #e0c3fc, #8ec5fc); }
+
+/* ===== Pet Selector Modal ===== */
+.modal-overlay {
+  position: absolute; inset: 0; background: rgba(0,0,0,0.5);
+  display: flex; justify-content: center; align-items: center;
+  z-index: 200; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.modal-overlay.active { opacity: 1; pointer-events: all; }
+.modal-box {
+  background: white; border-radius: 24px; padding: 28px 24px;
+  width: calc(100% - 48px); max-height: 80%;
+  transform: translateY(20px); transition: transform 0.3s ease;
+  overflow-y: auto;
+}
+.modal-overlay.active .modal-box { transform: translateY(0); }
+.modal-title { font-size: 20px; font-weight: 700; text-align: center; margin-bottom: 20px; color: #333; }
+
+.pet-options { display: flex; gap: 12px; justify-content: center; margin-bottom: 20px; }
+.pet-option {
+  width: 90px; padding: 16px 8px; border-radius: 16px;
+  border: 2.5px solid #e0e0e0; background: white; cursor: pointer;
+  text-align: center; transition: all 0.2s;
+}
+.pet-option:hover, .pet-option.selected { border-color: #667eea; background: #f0f4ff; }
+.pet-option svg { width: 60px; height: 60px; }
+.pet-option .opt-label { font-size: 13px; font-weight: 600; margin-top: 8px; color: #333; }
+
+.name-input {
+  width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0;
+  border-radius: 12px; font-size: 16px; outline: none;
+  transition: border-color 0.2s; text-align: center;
+}
+.name-input:focus { border-color: #667eea; }
+.start-btn {
+  width: 100%; padding: 14px; border: none; border-radius: 14px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white; font-size: 16px; font-weight: 700; cursor: pointer;
+  margin-top: 16px; transition: opacity 0.2s;
+}
+.start-btn:active { opacity: 0.8; }
+
+/* ===== Settings Modal ===== */
+.settings-group { margin-bottom: 16px; }
+.settings-label { font-size: 13px; color: #666; margin-bottom: 6px; display: block; }
+.settings-input {
+  width: 100%; padding: 10px 14px; border: 1.5px solid #e0e0e0;
+  border-radius: 10px; font-size: 14px; outline: none;
+  transition: border-color 0.2s;
+}
+.settings-input:focus { border-color: #667eea; }
+.settings-row { display: flex; gap: 10px; margin-top: 16px; }
+.settings-btn {
+  flex: 1; padding: 12px; border: none; border-radius: 12px;
+  font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.2s;
+}
+.test-btn { background: #e8f0fe; color: #4285f4; }
+.save-settings-btn { background: linear-gradient(135deg, #667eea, #764ba2); color: white; }
+.clear-btn { background: #fff0f0; color: #ff6b6b; margin-top: 12px; }
+
+/* ===== Chat Panel ===== */
+.chat-panel {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 75%; background: white; border-radius: 24px 24px 0 0;
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+  transform: translateY(100%); transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+  z-index: 150; display: flex; flex-direction: column;
+}
+.chat-panel.active { transform: translateY(0); }
+.chat-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px 12px; border-bottom: 1px solid #f0f0f0;
+}
+.chat-title { font-size: 15px; font-weight: 700; color: #333; }
+.chat-close { width: 32px; height: 32px; border-radius: 50%; border: none; background: #f0f0f0; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.chat-messages {
+  flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+}
+.chat-bubble {
+  max-width: 80%; padding: 10px 14px; border-radius: 18px;
+  font-size: 14px; line-height: 1.5; word-break: break-word;
+}
+.chat-bubble.user { align-self: flex-end; background: #4285f4; color: white; border-bottom-right-radius: 6px; }
+.chat-bubble.pet { align-self: flex-start; background: #f0f0f0; color: #333; border-bottom-left-radius: 6px; }
+.chat-bubble.pet .pet-chat-avatar { width: 24px; height: 24px; margin-bottom: 4px; }
+.typing-indicator { display: flex; gap: 4px; padding: 12px 16px; align-self: flex-start; }
+.typing-dot { width: 8px; height: 8px; background: #ccc; border-radius: 50%; animation: typing 1.2s ease-in-out infinite; }
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typing { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-6px); } }
+
+.chat-input-area {
+  display: flex; gap: 8px; padding: 12px 16px;
+  border-top: 1px solid #f0f0f0;
+}
+.chat-input {
+  flex: 1; padding: 10px 16px; border: 1.5px solid #e0e0e0;
+  border-radius: 20px; font-size: 14px; outline: none;
+}
+.chat-send-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: none;
+  background: linear-gradient(135deg, #667eea, #764ba2); color: white;
+  font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+
+/* ===== Toast ===== */
+.toast {
+  position: absolute; top: 60px; left: 50%; transform: translateX(-50%) translateY(-20px);
+  background: rgba(0,0,0,0.78); color: white; padding: 10px 24px;
+  border-radius: 20px; font-size: 14px; z-index: 300;
+  opacity: 0; transition: all 0.3s ease; pointer-events: none;
+  white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== Particles ===== */
+.particle {
+  position: absolute; font-size: 20px; pointer-events: none;
+  animation: particle-fly 1.5s ease-out forwards; z-index: 50;
+}
+@keyframes particle-fly {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--px), var(--py)) scale(0.5); }
+}
+
+/* ===== Evolution Effect ===== */
+.evolution-overlay {
+  position: absolute; inset: 0; z-index: 100;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.9); pointer-events: none; opacity: 0;
+}
+.evolution-overlay.active { opacity: 1; }
+.evolution-text { font-size: 22px; font-weight: 800; background: linear-gradient(135deg, #667eea, #f093fb); -webkit-background-clip: text; -webkit-text-fill-color: transparent; animation: evolve-text 1.5s ease; }
+@keyframes evolve-text { 0%{ transform: scale(0.5); opacity:0; } 50%{ transform: scale(1.1); opacity:1; } 100%{ transform: scale(1); opacity:1; } }
+
+/* ===== Home Indicator ===== */
+.home-indicator {
+  width: 120px; height: 4px; background: #ccc; border-radius: 2px;
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+}
+
+/* ===== Responsive ===== */
+@media (max-height: 750px) {
+  .phone-shell { height: 100vh; border-radius: 0; }
+  .phone-screen { border-radius: 0; }
+  .phone-notch { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="phone-shell">
+  <div class="phone-notch"></div>
+  <div class="phone-screen" id="phoneScreen">
+
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <span class="time" id="clock">10:30</span>
+      <span>📶 100%</span>
+      <div class="battery">
+        <div class="battery-icon"><div class="battery-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Pet Area -->
+    <div class="pet-area" id="petArea">
+      <div class="pet-container">
+        <div class="pet-svg-wrap stage-baby" id="petSvgWrap">
+          <!-- SVG injected by JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Name + Exp -->
+    <div class="name-bar">
+      <div class="pet-name" id="petNameDisplay">🐱 小白</div>
+      <div class="exp-bar-wrap"><div class="exp-bar-fill" id="expBar"></div></div>
+      <div class="exp-text" id="expText">Lv.1 经验 0/100</div>
+    </div>
+
+    <!-- Status Panel -->
+    <div class="status-panel">
+      <div class="stat-row">
+        <span class="stat-icon">🍖</span>
+        <span class="stat-label">饱食度</span>
+        <div class="stat-bar-bg"><div class="stat-bar-fill high" id="barSatiation"></div></div>
+        <span class="stat-value" id="valSatiation">80</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-icon">😊</span>
+        <span class="stat-label">心情</span>
+        <div class="stat-bar-bg"><div class="stat-bar-fill high" id="barMood"></div></div>
+        <span class="stat-value" id="valMood">80</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-icon">💧</span>
+        <span class="stat-label">清洁度</span>
+        <div class="stat-bar-bg"><div class="stat-bar-fill high" id="barClean"></div></div>
+        <span class="stat-value" id="valClean">80</span>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="btn-area">
+      <button class="action-btn feed-btn" onclick="feedPet()">
+        <span class="btn-icon">🍖</span><span>喂食</span>
+      </button>
+      <button class="action-btn play-btn" onclick="playWithPet()">
+        <span class="btn-icon">🎾</span><span>玩耍</span>
+      </button>
+      <button class="action-btn bath-btn" onclick="bathePet()">
+        <span class="btn-icon">🛁</span><span>洗澡</span>
+      </button>
+      <button class="action-btn chat-btn" onclick="openChatPanel()">
+        <span class="btn-icon">💬</span><span>聊天</span>
+      </button>
+      <button class="action-btn settings-btn" onclick="openSettings()">
+        <span class="btn-icon">⚙️</span><span>设置</span>
+      </button>
+    </div>
+
+    <div class="home-indicator"></div>
+
+    <!-- Pet Selector Modal -->
+    <div class="modal-overlay" id="petSelectorModal">
+      <div class="modal-box">
+        <div class="modal-title">选择你的宠物 🐾</div>
+        <div class="pet-options">
+          <div class="pet-option" data-type="cat" onclick="selectPetType(this)">
+            <svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="30" fill="#ff9a76"/><circle cx="35" cy="38" r="12" fill="#ff9a76"/><polygon points="27,30 35,20 43,30" fill="#555"/><circle cx="65" cy="38" r="12" fill="#ff9a76"/><polygon points="57,30 65,20 73,30" fill="#555"/><circle cx="42" cy="58" r="3" fill="#333" class="pet-eye"/><circle cx="58" cy="58" r="3" fill="#333" class="pet-eye"/><ellipse cx="50" cy="67" rx="4" ry="2.5" fill="#333"/><line x1="20" y1="52" x2="8" y2="48" stroke="#ff9a76" stroke-width="3" stroke-linecap="round" class="pet-tail"/><line x1="48" y1="82" x2="42" y2="92" stroke="#555" stroke-width="2"/><line x1="52" y1="82" x2="58" y2="92" stroke="#555" stroke-width="2"/></svg>
+            <div class="opt-label">🐱 猫咪</div>
+          </div>
+          <div class="pet-option" data-type="dog" onclick="selectPetType(this)">
+            <svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="30" fill="#d4a373"/><ellipse cx="32" cy="42" rx="12" ry="16" fill="#d4a373" transform="rotate(-15,32,42)"/><ellipse cx="68" cy="42" rx="12" ry="16" fill="#d4a373" transform="rotate(15,68,42)"/><circle cx="42" cy="57" r="3.5" fill="#333" class="pet-eye"/><circle cx="58" cy="57" r="3.5" fill="#333" class="pet-eye"/><ellipse cx="50" cy="68" rx="5" ry="3.5" fill="#333"/><ellipse cx="38" cy="62" rx="8" ry="5" fill="#f4a261" opacity="0.6"/><ellipse cx="62" cy="62" rx="8" ry="5" fill="#f4a261" opacity="0.6"/><line x1="78" y1="50" x2="92" y2="44" stroke="#d4a373" stroke-width="3.5" stroke-linecap="round" class="pet-tail"/><line x1="48" y1="82" x2="42" y2="93" stroke="#555" stroke-width="2"/><line x1="52" y1="82" x2="58" y2="93" stroke="#555" stroke-width="2"/></svg>
+            <div class="opt-label">🐶 狗狗</div>
+          </div>
+          <div class="pet-option" data-type="chick" onclick="selectPetType(this)">
+            <svg viewBox="0 0 100 100"><circle cx="50" cy="58" r="26" fill="#ffd700"/><polygon points="44,38 50,28 56,38" fill="#ff8c00"/><circle cx="42" cy="60" r="3" fill="#333" class="pet-eye"/><circle cx="58" cy="60" r="3" fill="#333" class="pet-eye"/><ellipse cx="50" cy="67" rx="3.5" ry="2" fill="#ff6b6b"/><ellipse cx="32" cy="56" rx="10" ry="6" fill="#ffd700" transform="rotate(-20,32,56)" class="pet-wing"/><ellipse cx="68" cy="56" rx="10" ry="6" fill="#ffd700" transform="rotate(20,68,56)" class="pet-wing"/><line x1="50" y1="84" x2="46" y2="94" stroke="#555" stroke-width="2"/><line x1="54" y1="84" x2="58" y2="94" stroke="#555" stroke-width="2"/></svg>
+            <div class="opt-label">🐥 小鸡</div>
+          </div>
+        </div>
+        <input class="name-input" id="petNameInput" placeholder="给你的宠物取个名字..." maxlength="8">
+        <button class="start-btn" onclick="confirmPet()">开始养成 🎮</button>
+      </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal-overlay" id="settingsModal">
+      <div class="modal-box">
+        <div class="modal-title">⚙️ 设置</div>
+        <div class="settings-group">
+          <label class="settings-label">API Base URL</label>
+          <input class="settings-input" id="settingBaseUrl" placeholder="https://api.openai.com/v1" value="https://api.openai.com/v1">
+        </div>
+        <div class="settings-group">
+          <label class="settings-label">API Key</label>
+          <input class="settings-input" id="settingApiKey" type="password" placeholder="sk-...">
+        </div>
+        <div class="settings-group">
+          <label class="settings-label">模型名称</label>
+          <input class="settings-input" id="settingModel" placeholder="gpt-4o-mini" value="gpt-4o-mini">
+        </div>
+        <div class="settings-row">
+          <button class="settings-btn test-btn" onclick="testApiConnection()">测试连接</button>
+          <button class="settings-btn save-settings-btn" onclick="saveSettings()">保存</button>
+        </div>
+        <button class="settings-btn clear-btn" style="width:100%" onclick="clearSave()">🗑️ 清除存档</button>
+        <button class="settings-btn" style="margin-top:8px;width:100%;background:#f0f0f0;color:#666" onclick="closeSettings()">关闭</button>
+      </div>
+    </div>
+
+    <!-- Chat Panel -->
+    <div class="chat-panel" id="chatPanel">
+      <div class="chat-header">
+        <div class="chat-title" id="chatTitle">💬 和 小白 聊天</div>
+        <button class="chat-close" onclick="closeChatPanel()">✕</button>
+      </div>
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-bubble pet" id="chatWelcome">你好呀！我是你的宠物，和我聊聊天吧 😊</div>
+      </div>
+      <div class="chat-input-area">
+        <input class="chat-input" id="chatInput" placeholder="说点什么..." onkeydown="if(event.key==='Enter')sendChatMessage()">
+        <button class="chat-send-btn" onclick="sendChatMessage()">➤</button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- Evolution Overlay -->
+    <div class="evolution-overlay" id="evolutionOverlay">
+      <div class="evolution-text" id="evolutionText">🎉 进化了！</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ===================================================================
+   Pet Simulator — Full Game Logic
+   =================================================================== */
+
+// ---- State ----
+const STORAGE_KEY = 'pet_simulator_state_v1';
+const SETTINGS_KEY = 'pet_simulator_settings_v1';
+
+const PET_PERSONALITY = {
+  cat:  { name: '猫咪', emoji: '🐱', trait: '慵懒傲娇，但内心很爱你，说话带点小傲娇' },
+  dog:  { name: '狗狗', emoji: '🐶', trait: '活泼热情，超级忠诚，说话兴奋开心' },
+  chick: { name: '小鸡', emoji: '🐥', trait: '软萌可爱，有点胆小但很乖，说话奶声奶气' }
+};
+const STAGE_NAMES = { baby: '幼年', teen: '少年', adult: '成年' };
+const EXP_THRESHOLDS = { baby: 0, teen: 100, adult: 300 };
+
+let petState = null;
+let settings = { baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' };
+let chatHistory = [];
+let decayTimer = null;
+let clockTimer = null;
+let selectedPetType = null;
+
+// ---- Init ----
+function initGame() {
+  updateClock();
+  clockTimer = setInterval(updateClock, 30000);
+  loadSettings();
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      petState = JSON.parse(saved);
+      calcOfflineDecay();
+      renderGame();
+      startDecay();
+    } catch(e) { showPetSelector(); }
+  } else {
+    showPetSelector();
+  }
+}
+
+function updateClock() {
+  const now = new Date();
+  const h = now.getHours().toString().padStart(2,'0');
+  const m = now.getMinutes().toString().padStart(2,'0');
+  document.getElementById('clock').textContent = h + ':' + m;
+}
+
+// ---- Pet Selector ----
+function showPetSelector() {
+  document.getElementById('petSelectorModal').classList.add('active');
+}
+function selectPetType(el) {
+  document.querySelectorAll('.pet-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedPetType = el.dataset.type;
+}
+function confirmPet() {
+  const name = document.getElementById('petNameInput').value.trim();
+  if (!selectedPetType) { showToast('请先选择宠物种类！'); return; }
+  if (!name) { showToast('请给宠物取个名字！'); return; }
+  petState = {
+    name, type: selectedPetType, stage: 'baby', exp: 0,
+    satiation: 80, mood: 80, cleanliness: 80,
+    lastUpdate: Date.now(), createdAt: Date.now()
+  };
+  saveState();
+  document.getElementById('petSelectorModal').classList.remove('active');
+  renderGame();
+  startDecay();
+  showToast('欢迎 ' + name + '！🎉');
+}
+
+// ---- Render ----
+function renderGame() {
+  if (!petState) return;
+  renderPetSvg();
+  renderStatusBars();
+  renderExpBar();
+  document.getElementById('petNameDisplay').innerHTML =
+    PET_PERSONALITY[petState.type].emoji + ' ' + petState.name +
+    ' <span class="pet-stage-badge">' + STAGE_NAMES[petState.stage] + '</span>';
+  updatePetMood();
+}
+
+function renderPetSvg() {
+  const wrap = document.getElementById('petSvgWrap');
+  wrap.className = 'pet-svg-wrap stage-' + petState.stage;
+  wrap.innerHTML = getPetSvg(petState.type, petState.stage);
+}
+
+function getPetSvg(type, stage) {
+  const s = stage === 'baby' ? 0.8 : stage === 'teen' ? 0.9 : 1;
+  const extra = stage === 'adult' ? getAdultAccessory(type) : '';
+  if (type === 'cat') return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">` +
+    `<g transform="scale(${s}) translate(${(100-100*s)/2},${(100-100*s)/2})">` +
+    `<line x1="20" y1="52" x2="6" y2="46" stroke="#ff9a76" stroke-width="3.5" stroke-linecap="round" class="pet-tail"/>` +
+    `<ellipse cx="50" cy="68" rx="${28*s}" ry="${22*s}" fill="#ff9a76"/>` +
+    `<circle cx="50" cy="48" r="${22*s}" fill="#ff9a76"/>` +
+    `<circle cx="36" cy="38" r="${11*s}" fill="#ff9a76"/>` +
+    `<polygon points="${28-4*s},${32*s} ${36},${22*s} ${44+4*s},${32*s}" fill="#555"/>` +
+    `<circle cx="64" cy="38" r="${11*s}" fill="#ff9a76"/>` +
+    `<polygon points="${56-4*s},${32*s} ${64},${22*s} ${72+4*s},${32*s}" fill="#555"/>` +
+    `<line x1="42" y1="34" x2="38" y2="30" stroke="#555" stroke-width="1.5"/>` +
+    `<line x1="46" y1="34" x2="42" y2="30" stroke="#555" stroke-width="1.5"/>` +
+    `<line x1="54" y1="34" x2="58" y2="30" stroke="#555" stroke-width="1.5"/>` +
+    `<line x1="58" y1="34" x2="62" y2="30" stroke="#555" stroke-width="1.5"/>` +
+    `<circle cx="43" cy="52" r="${2.5*s}" fill="#333" class="pet-eye"/>` +
+    `<circle cx="57" cy="52" r="${2.5*s}" fill="#333" class="pet-eye"/>` +
+    `<ellipse cx="50" cy="60" rx="${4*s}" ry="${2.5*s}" fill="#ff6b6b"/>` +
+    `<ellipse cx="50" cy="60" rx="${2.5*s}" ry="${1.5*s}" fill="#cc4444"/>` +
+    `<line x1="48" y1="84" x2="42" y2="96" stroke="#555" stroke-width="2.5"/>` +
+    `<line x1="52" y1="84" x2="58" y2="96" stroke="#555" stroke-width="2.5"/>` +
+    extra +
+    `</g></svg>`;
+
+  if (type === 'dog') return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">` +
+    `<g transform="scale(${s}) translate(${(100-100*s)/2},${(100-100*s)/2})">` +
+    `<line x1="80" y1="50" x2="96" y2="42" stroke="#d4a373" stroke-width="4" stroke-linecap="round" class="pet-tail"/>` +
+    `<ellipse cx="50" cy="70" rx="${28*s}" ry="${22*s}" fill="#d4a373"/>` +
+    `<circle cx="50" cy="50" r="${22*s}" fill="#d4a373"/>` +
+    `<ellipse cx="33" cy="42" rx="${12*s}" ry="${16*s}" fill="#d4a373" transform="rotate(-15,33,42)"/>` +
+    `<ellipse cx="67" cy="42" rx="${12*s}" ry="${16*s}" fill="#d4a373" transform="rotate(15,67,42)"/>` +
+    `<circle cx="43" cy="54" r="${3.5*s}" fill="#333" class="pet-eye"/>` +
+    `<circle cx="57" cy="54" r="${3.5*s}" fill="#333" class="pet-eye"/>` +
+    `<circle cx="43.5" cy="54.5" r="${1.2*s}" fill="white"/>` +
+    `<circle cx="57.5" cy="54.5" r="${1.2*s}" fill="white"/>` +
+    `<ellipse cx="50" cy="63" rx="${5*s}" ry="${3.5*s}" fill="#333"/>` +
+    `<ellipse cx="50" cy="63" rx="${3*s}" ry="${2*s}" fill="#f4a261"/>` +
+    `<ellipse cx="39" cy="58" rx="${9*s}" ry="${5.5*s}" fill="#e8c9a0" opacity="0.5"/>` +
+    `<ellipse cx="61" cy="58" rx="${9*s}" ry="${5.5*s}" fill="#e8c9a0" opacity="0.5"/>` +
+    `<line x1="48" y1="86" x2="42" y2="97" stroke="#555" stroke-width="2.5"/>` +
+    `<line x1="52" y1="86" x2="58" y2="97" stroke="#555" stroke-width="2.5"/>` +
+    extra +
+    `</g></svg>`;
+
+  // chick
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">` +
+    `<g transform="scale(${s}) translate(${(100-100*s)/2},${(100-100*s)/2})">` +
+    `<ellipse cx="50" cy="70" rx="${24*s}" ry="${18*s}" fill="#ffd700"/>` +
+    `<circle cx="50" cy="55" r="${24*s}" fill="#ffd700"/>` +
+    `<polygon points="${45-3*s},${42*s} ${50},${30*s} ${55+3*s},${42*s}" fill="#ff8c00"/>` +
+    `<circle cx="43" cy="58" r="${3*s}" fill="#333" class="pet-eye"/>` +
+    `<circle cx="57" cy="58" r="${3*s}" fill="#333" class="pet-eye"/>` +
+    `<ellipse cx="50" cy="65" rx="${3.5*s}" ry="${2*s}" fill="#ff6b6b"/>` +
+    `<ellipse cx="33" cy="60" rx="${11*s}" ry="${6*s}" fill="#ffd700" transform="rotate(-18,33,60)" class="pet-wing"/>` +
+    `<ellipse cx="67" cy="60" rx="${11*s}" ry="${6*s}" fill="#ffd700" transform="rotate(18,67,60)" class="pet-wing"/>` +
+    `<line x1="50" y1="86" x2="46" y2="97" stroke="#555" stroke-width="2.5"/>` +
+    `<line x1="54" y1="86" x2="58" y2="97" stroke="#555" stroke-width="2.5"/>` +
+    extra +
+    `</g></svg>`;
+}
+
+function getAdultAccessory(type) {
+  if (type === 'cat') return `<polygon points="60,36 64,30 68,36" fill="#ff6b6b" opacity="0.8"/>`; // hair bow
+  if (type === 'dog') return `<circle cx="50" cy="36" r="4" fill="#ef4444" opacity="0.8"/>`; // collar
+  return `<polygon points="46,40 50,34 54,40" fill="#ff6b6b" opacity="0.7"/>`; // chick comb
+}
+
+// ---- Status Bars ----
+function renderStatusBars() {
+  updateBar('barSatiation', 'valSatiation', petState.satiation);
+  updateBar('barMood', 'valMood', petState.mood);
+  updateBar('barClean', 'valClean', petState.cleanliness);
+}
+function updateBar(barId, valId, value) {
+  const bar = document.getElementById(barId);
+  const val = document.getElementById(valId);
+  bar.style.width = value + '%';
+  bar.className = 'stat-bar-fill ' + (value > 60 ? 'high' : value > 30 ? 'mid' : 'low');
+  val.textContent = Math.round(value);
+}
+
+function renderExpBar() {
+  const expForNext = petState.stage === 'baby' ? 100 : petState.stage === 'teen' ? 300 : 9999;
+  const expCurrent = petState.stage === 'baby' ? petState.exp : petState.stage === 'teen' ? petState.exp - 100 : 0;
+  const expNeed = petState.stage === 'adult' ? 0 : (petState.stage === 'baby' ? 100 : 200);
+  const pct = petState.stage === 'adult' ? 100 : Math.min(100, expCurrent / expNeed * 100);
+  document.getElementById('expBar').style.width = pct + '%';
+  const lv = petState.stage === 'baby' ? 1 : petState.stage === 'teen' ? 2 : 3;
+  document.getElementById('expText').textContent = 'Lv.' + lv + ' 经验 ' + Math.round(petState.exp) + '/' + (petState.stage === 'adult' ? 'MAX' : expForNext);
+}
+
+// ---- Decay ----
+function startDecay() {
+  if (decayTimer) clearInterval(decayTimer);
+  decayTimer = setInterval(() => {
+    if (!petState) return;
+    petState.satiation = Math.max(0, petState.satiation - 0.5);
+    petState.mood = Math.max(0, petState.mood - 0.3);
+    petState.cleanliness = Math.max(0, petState.cleanliness - 0.2);
+    // Passive exp
+    const avg = (petState.satiation + petState.mood + petState.cleanliness) / 3;
+    if (avg > 60) petState.exp += 0.1;
+    checkEvolution();
+    checkStatusThresholds();
+    renderStatusBars();
+    renderExpBar();
+    saveState();
+  }, 10000);
+}
+
+function calcOfflineDecay() {
+  if (!petState.lastUpdate) return;
+  const diff = Date.now() - petState.lastUpdate;
+  const hours = Math.min(diff / 3600000, 72); // cap 72h
+  petState.satiation = Math.max(0, petState.satiation - hours * 3);
+  petState.mood = Math.max(0, petState.mood - hours * 1.8);
+  petState.cleanliness = Math.max(0, petState.cleanliness - hours * 1.2);
+  // Passive exp offline
+  const avg = (petState.satiation + petState.mood + petState.cleanliness) / 3;
+  if (avg > 60) petState.exp += hours * 0.36;
+  checkEvolution();
+}
+
+function checkStatusThresholds() {
+  const wrap = document.getElementById('petSvgWrap');
+  const anyLow = petState.satiation < 25 || petState.mood < 25 || petState.cleanliness < 25;
+  const allHappy = petState.satiation > 80 && petState.mood > 80 && petState.cleanliness > 80;
+  wrap.classList.remove('sad', 'happy');
+  if (anyLow) wrap.classList.add('sad');
+  else if (allHappy) wrap.classList.add('happy');
+}
+
+function updatePetMood() {
+  const wrap = document.getElementById('petSvgWrap');
+  wrap.classList.remove('eating','playing','bathing','sad','happy','evolving');
+  checkStatusThresholds();
+  void wrap.offsetWidth; // reflow
+  if (!wrap.classList.contains('sad')) wrap.classList.add('idle');
+}
+
+// ---- Interactions ----
+function feedPet() {
+  if (!petState) return;
+  if (petState.satiation >= 98) { showToast('已经吃饱啦！🍖'); return; }
+  petState.satiation = Math.min(100, petState.satiation + 25);
+  petState.mood = Math.min(100, petState.mood + 5);
+  addExp(3);
+  triggerAnimation('eating', ['🍖','🍗','🥩','🍕','🧀']);
+  showToast(petState.name + ' 吃得好开心！');
+  saveState();
+}
+
+function playWithPet() {
+  if (!petState) return;
+  if (petState.satiation < 15) { showToast('太饿了，先喂点吃的吧！🍖'); return; }
+  petState.satiation = Math.max(0, petState.satiation - 10);
+  petState.mood = Math.min(100, petState.mood + 30);
+  petState.cleanliness = Math.max(0, petState.cleanliness - 5);
+  addExp(5);
+  triggerAnimation('playing', ['❤️','🎾','⭐','💕','✨']);
+  showToast('玩得好开心呀！🎾');
+  saveState();
+}
+
+function bathePet() {
+  if (!petState) return;
+  if (petState.cleanliness >= 98) { showToast('已经很干净啦！✨'); return; }
+  petState.cleanliness = Math.min(100, petState.cleanliness + 35);
+  petState.mood = Math.max(0, petState.mood - 5);
+  addExp(3);
+  triggerAnimation('bathing', ['💧','🫧','✨','💦','🌟']);
+  showToast('洗得干干净净！🛁');
+  saveState();
+}
+
+// ---- Animation + Particles ----
+function triggerAnimation(type, emojis) {
+  const wrap = document.getElementById('petSvgWrap');
+  wrap.classList.remove('idle','sad','happy','eating','playing','bathing');
+  wrap.classList.add(type);
+  spawnParticles(emojis);
+  setTimeout(() => {
+    wrap.classList.remove(type);
+    wrap.classList.add('idle');
+  }, type === 'eating' ? 1200 : type === 'playing' ? 2000 : 1800);
+  renderStatusBars();
+  renderExpBar();
+}
+
+function spawnParticles(emojis) {
+  const area = document.getElementById('petArea');
+  const rect = area.getBoundingClientRect();
+  const screenRect = document.getElementById('phoneScreen').getBoundingClientRect();
+  for (let i = 0; i < 6; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    const angle = (Math.PI * 2 / 6) * i + Math.random() * 0.5;
+    const dist = 60 + Math.random() * 50;
+    p.style.setProperty('--px', Math.cos(angle) * dist + 'px');
+    p.style.setProperty('--py', Math.sin(angle) * dist - 40 + 'px');
+    p.style.left = '50%'; p.style.top = '50%';
+    area.style.position = 'relative';
+    area.appendChild(p);
+    setTimeout(() => p.remove(), 1500);
+  }
+}
+
+// ---- Growth / Evolution ----
+function addExp(amount) {
+  petState.exp += amount;
+  checkEvolution();
+}
+
+function checkEvolution() {
+  if (petState.stage === 'baby' && petState.exp >= 100) {
+    petState.stage = 'teen'; evolveEffect();
+  } else if (petState.stage === 'teen' && petState.exp >= 300) {
+    petState.stage = 'adult'; evolveEffect();
+  }
+}
+
+function evolveEffect() {
+  const overlay = document.getElementById('evolutionOverlay');
+  const text = document.getElementById('evolutionText');
+  text.textContent = '🎉 ' + petState.name + ' 进化成 ' + STAGE_NAMES[petState.stage] + ' 了！';
+  overlay.classList.add('active');
+  const wrap = document.getElementById('petSvgWrap');
+  wrap.classList.add('evolving');
+  spawnParticles(['⭐','✨','🌟','💫','🎉','🎊']);
+  setTimeout(() => {
+    overlay.classList.remove('active');
+    renderPetSvg();
+    renderExpBar();
+    document.getElementById('petNameDisplay').innerHTML =
+      PET_PERSONALITY[petState.type].emoji + ' ' + petState.name +
+      ' <span class="pet-stage-badge">' + STAGE_NAMES[petState.stage] + '</span>';
+  }, 2000);
+}
+
+// ---- Toast ----
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ---- Save / Load ----
+function saveState() {
+  if (!petState) return;
+  petState.lastUpdate = Date.now();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(petState));
+}
+function loadSettings() {
+  try {
+    const s = localStorage.getItem(SETTINGS_KEY);
+    if (s) settings = JSON.parse(s);
+  } catch(e) {}
+}
+function saveSettings() {
+  settings.baseUrl = document.getElementById('settingBaseUrl').value.trim() || 'https://api.openai.com/v1';
+  settings.apiKey = document.getElementById('settingApiKey').value;
+  settings.model = document.getElementById('settingModel').value.trim() || 'gpt-4o-mini';
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  showToast('设置已保存！✅');
+  closeSettings();
+}
+function openSettings() {
+  document.getElementById('settingBaseUrl').value = settings.baseUrl;
+  document.getElementById('settingApiKey').value = settings.apiKey;
+  document.getElementById('settingModel').value = settings.model;
+  document.getElementById('settingsModal').classList.add('active');
+}
+function closeSettings() {
+  document.getElementById('settingsModal').classList.remove('active');
+}
+function clearSave() {
+  if (!confirm('确定要清除存档吗？这将删除你的宠物所有数据！')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  petState = null;
+  if (decayTimer) clearInterval(decayTimer);
+  location.reload();
+}
+
+// ---- AI Chat ----
+function openChatPanel() {
+  if (!petState) return;
+  document.getElementById('chatTitle').textContent = '💬 和 ' + petState.name + ' 聊天';
+  document.getElementById('chatPanel').classList.add('active');
+  document.getElementById('chatInput').focus();
+}
+function closeChatPanel() {
+  document.getElementById('chatPanel').classList.remove('active');
+}
+
+async function sendChatMessage() {
+  const input = document.getElementById('chatInput');
+  const msg = input.value.trim();
+  if (!msg) return;
+  input.value = '';
+
+  // Check API settings
+  if (!settings.apiKey) {
+    addChatBubble(msg, 'user');
+    addChatBubble('（需要先设置 API Key 才能和我对话哦！去设置里填一下吧 ⚙️）', 'pet');
+    return;
+  }
+
+  addChatBubble(msg, 'user');
+  // Show typing
+  const typingEl = document.createElement('div');
+  typingEl.className = 'typing-indicator';
+  typingEl.id = 'typingIndicator';
+  typingEl.innerHTML = '<div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>';
+  document.getElementById('chatMessages').appendChild(typingEl);
+  scrollChatToBottom();
+
+  // Build system prompt
+  const systemPrompt = buildSystemPrompt();
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    ...chatHistory.slice(-10).map(m => ({ role: m.role, content: m.content })),
+    { role: 'user', content: msg }
+  ];
+
+  try {
+    const response = await fetch(settings.baseUrl + '/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + settings.apiKey
+      },
+      body: JSON.stringify({
+        model: settings.model,
+        messages: messages,
+        max_tokens: 200,
+        temperature: 0.9
+      })
+    });
+    // Remove typing
+    typingEl.remove();
+    if (!response.ok) {
+      const err = await response.text();
+      addChatBubble('（啊哦，网络好像有点问题 😅：' + response.status + '）', 'pet');
+      return;
+    }
+    const data = await response.json();
+    const reply = data.choices?.[0]?.message?.content || '（我不知道该说什么了…🤔）';
+    addChatBubble(reply, 'pet');
+    chatHistory.push({ role: 'user', content: msg });
+    chatHistory.push({ role: 'assistant', content: reply });
+    if (chatHistory.length > 20) chatHistory = chatHistory.slice(-20);
+    // Chat gives mood + exp
+    petState.mood = Math.min(100, petState.mood + 8);
+    addExp(4);
+    renderStatusBars(); renderExpBar(); saveState();
+  } catch(e) {
+    typingEl.remove();
+    addChatBubble('（网络连接失败，检查一下 API 设置吧 🙈）', 'pet');
+  }
+}
+
+function addChatBubble(text, who) {
+  const box = document.getElementById('chatMessages');
+  const b = document.createElement('div');
+  b.className = 'chat-bubble ' + who;
+  b.textContent = text;
+  box.appendChild(b);
+  scrollChatToBottom();
+}
+function scrollChatToBottom() {
+  const box = document.getElementById('chatMessages');
+  setTimeout(() => box.scrollTop = box.scrollHeight, 50);
+}
+
+function buildSystemPrompt() {
+  const p = PET_PERSONALITY[petState.type];
+  return `你是${petState.name}，一只${p.trait}的宠物${p.name}。你现在是${STAGE_NAMES[petState.stage]}阶段。\n` +
+    `你的当前状态：饱食度${Math.round(petState.satiation)}%，心情${Math.round(petState.mood)}%，清洁度${Math.round(petState.cleanliness)}%。\n` +
+    `回复要求：1-2句话，可爱风格，可以适当用emoji，不要超过40个字。你是宠物，不是AI助手，不要说"我是AI"。`;
+}
+
+async function testApiConnection() {
+  const baseUrl = document.getElementById('settingBaseUrl').value.trim() || 'https://api.openai.com/v1';
+  const apiKey = document.getElementById('settingApiKey').value.trim();
+  const model = document.getElementById('settingModel').value.trim() || 'gpt-4o-mini';
+  if (!apiKey) { showToast('请先填写 API Key！'); return; }
+  showToast('正在测试连接...');
+  try {
+    const response = await fetch(baseUrl + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+      body: JSON.stringify({ model: model, messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 })
+    });
+    if (response.ok) { showToast('连接成功！✅'); }
+    else { showToast('连接失败：' + response.status); }
+  } catch(e) { showToast('连接失败，检查网络或地址'); }
+}
+
+// ---- Save on exit ----
+window.addEventListener('beforeunload', saveState);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveState(); });
+
+// ---- Start ----
+initGame();
+</script>
+</body>
+</html>
